@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>博客文章</title>
+  <style>
+    body { margin: 1.5rem auto; padding: 0 1rem; max-width: 72ch; line-height: 1.6; overflow-wrap: anywhere; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+    img { max-width: 100%; height: auto; }
+    pre { overflow-x: auto; }
+  </style>
+</head>
+
+<body>
+  <nav aria-label="文章导航">
+    <a href="index.html">返回博客总目录</a>
+    <a id="source" hidden>查看 Markdown 原文</a>
+  </nav>
+  <article id="article">
+    <noscript><p>请启用 JavaScript 来阅读文章。</p></noscript>
+  </article>
+  <script type="module">
+    const article = document.querySelector("#article");
+    const path = new URLSearchParams(location.search).get("file") ?? "";
+
+    try {
+      if (!/^\d{4}\/\d{2}\/\d{2}\/[^/\\]+\.md$/.test(path)) {
+        throw new Error("Invalid article path.");
+      }
+
+      const file = new URL(path.split("/").map(encodeURIComponent).join("/"), location.href);
+      const source = document.querySelector("#source");
+      source.href = file.href;
+      source.hidden = false;
+      if (file.protocol === "file:") {
+        article.textContent = "请双击仓库根目录的 preview.py 启动本地预览，再从预览首页进入博客，即可查看正文和图片。";
+      } else {
+        article.textContent = "正在加载文章…";
+
+        const [response, { default: MarkdownIt }] = await Promise.all([
+          fetch(file),
+          import("./vendor/markdown-it-15.0.3.min.js")
+        ]);
+        if (!response.ok) throw new Error(`Article request failed with HTTP ${response.status}.`);
+
+        const rendered = document.createElement("template");
+        rendered.innerHTML = new MarkdownIt({ html: false }).render(await response.text());
+        for (const element of rendered.content.querySelectorAll("a[href], img[src]")) {
+          const attribute = element.tagName === "IMG" ? "src" : "href";
+          const target = element.getAttribute(attribute);
+          if (!target.startsWith("#")) element.setAttribute(attribute, new URL(target, file).href);
+        }
+
+        document.title = rendered.content.querySelector("h1")?.textContent ?? path.split("/").pop().slice(0, -3);
+        article.replaceChildren(rendered.content);
+      }
+    } catch {
+      article.textContent = "文章加载失败。请返回目录重试，或查看 Markdown 原文。";
+    }
+  </script>
+</body>
+
+</html>
